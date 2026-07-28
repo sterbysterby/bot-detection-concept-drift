@@ -8,27 +8,37 @@ import numpy as np
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import f1_score, auc, classification_report, roc_auc_score
+
+
 RNG_SEED = 67
 N_EPOCHS = 10
-FAKE_DATASET = "Datasets/Fake_project_dataset_csv/FSF.csv"
-REAL_DATASET = "Datasets/Fake_project_dataset_csv/TFP.csv"
 CRESCI_REFERENCE = pd.Timestamp("2014-01-01", tz="UTC") # needs revising
-CSVS_DATASET = [
-    "followers.csv",
-    "friends.csv",
-    "tweets.csv",
-    "users.csv"
+
+CRESCI_DATASETS = [
+    ("TFP.csv", 0),
+    ("E13.csv", 0),
+    ("INT.csv", 1),
+    ("FSF.csv", 1),
+    ("TWT.csv", 1)
 ]
+
+CRESCI_DATASET_PATH = "Datasets/Fake_project_dataset_csv"
+
+torch.manual_seed(RNG_SEED)
+np.random.seed(RNG_SEED)
 
 def preprocess():
     # for n in range(len(CSVS_DATASET)):
-    fake_dataset = pd.read_csv(f"{FAKE_DATASET}/users.csv")
-    real_dataset = pd.read_csv(f"{REAL_DATASET}/users.csv")
 
-    fake_dataset["is_bot"] = 1
-    real_dataset["is_bot"] = 0
+    dataset = pd.DataFrame()
+    
+    for d, b in CRESCI_DATASETS:
+        print(f"{CRESCI_DATASET_PATH}/{d}/users.csv")
+        ds = pd.read_csv(f"{CRESCI_DATASET_PATH}/{d}/users.csv")
+        ds["is_bot"] = b
+        dataset = pd.concat([dataset, ds], ignore_index=True)
 
-    return pd.concat([fake_dataset, real_dataset], ignore_index=True)
+    return dataset
 
 
 def build_features(dataset):
@@ -62,8 +72,7 @@ def build_features(dataset):
     created = pd.to_datetime(dataset["created_at"], 'coerce', utc=True)
     if True: # Check CRESCI or TwiBot
         age = (CRESCI_REFERENCE - created).dt.days
-    else:
-        ...
+
     age = age.fillna(age.median())
 
     features["followers_friend_ratio"] = followers / (friends + µ)
