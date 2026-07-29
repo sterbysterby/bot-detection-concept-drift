@@ -1,12 +1,9 @@
 import pandas as pd
 import torch
-from torch.utils.data import TensorDataset, DataLoader
-
 import numpy as np
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import classification_report, roc_auc_score
-from torch_geometric.nn import GCNConv
 from torch_geometric.data import Data
 
 from utils import *

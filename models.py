@@ -1,8 +1,8 @@
 from utils import DROPOUT_RATE
 import torch.nn as nn
 from torch_geometric.nn import GCNConv
-import torch.functional as F
- 
+import torch.nn.functional as F
+
 class Net(nn.Module):
     def __init__(self, input_dim):
         super().__init__()
