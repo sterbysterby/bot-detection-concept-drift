@@ -80,7 +80,7 @@ def main():
 
     # training loop
 
-    for n in range(N_EPOCHS):
+    for n in range(N_EPOCHS_GCN):
         model.train()
         # epoch_loss = 0.0
 
