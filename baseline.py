@@ -1,27 +1,31 @@
-import pandas as pd
-import torch
 import numpy as np
-from models import Net
-from utils import load_dataset, build_tensors, train_baseline, evaluate_baseline, print_results, RNG_SEED
-
-torch.manual_seed(RNG_SEED)
-np.random.seed(RNG_SEED)
+import pandas as pd
+# from utils import load_dataset, build_tensors, train_baseline, evaluate_baseline, print_results, SEEDS
+from utils import *
+# torch.manual_seed(RNG_SEED)
+# np.random.seed(RNG_SEED)
 
 def main():
     # preprocessing
-    dataset_used = "twibot22"
-    ds = load_dataset(dataset_used)
+    
+    src = ("cresci-2015", "cresci-2017", "twibot22")
+    # src = ("cresci-2015",)
+    rows = []
 
-    # tensor creation
-    train_loader, X_test_tensor, y_test_tensor, y_train_tensor, scaler = build_tensors(ds.X, ds.y, ds.batch_size, ds.split)
-    
-    # model + training
-    model = Net(ds.X.shape[1])
-    model = train_baseline(model, train_loader, y_train_tensor)
-    
-    # evaluation
-    results = evaluate_baseline(model, X_test_tensor, y_test_tensor, dataset_used)
-    print_results(results)
+    for s in src:
+        ds_src = load_dataset(s)
+
+        for seed in SEEDS:
+            _, results, _ = build_train_model_baseline(ds_src, seed)
+            rows.append(parse_row(results, seed, "in-distribution", "mlp"))
+
+    df = pd.DataFrame(rows)
+    df.to_csv("baseline_results.csv", index=False)
+
+    summary = summarise(df)
+    export_summary(summary, "baseline_appendix")
+    export_summary(summary[["Dataset", "AUC", "PR-AUC", "Bot Rec.", "Bot Prec."]], "baseline_main")
+    print(summary)
 
 if __name__ == "__main__":
     main()

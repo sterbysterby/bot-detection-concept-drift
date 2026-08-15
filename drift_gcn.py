@@ -7,23 +7,30 @@ torch.manual_seed(RNG_SEED)
 np.random.seed(RNG_SEED)
 
 def main():
-    g_src = load_graphs("cresci-2015")
+    src = ("cresci-2015",)
+    # src = ("cresci-2015",)
+    rows = []
+    # g_dst = load_graphs("twibot22", s)
 
-    model = GCN(g_src.data.x.shape[1])
-    n_pos = (g_src.data.y[g_src.data.train_mask] == 1).sum()
-    n_neg = (g_src.data.y[g_src.data.train_mask] == 0).sum()
-    crit = nn.BCEWithLogitsLoss(pos_weight=n_neg / n_pos)
-    optimiser = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
+    for s in src:
+        # ds_src = load_dataset(s)
 
-    train_gcn(model, optimiser, g_src.data, crit, g_src.n_epochs)
-    source_results = evaluate_gcn(model, g_src.data, f"{g_src.name} -> {g_src.name}")
-    print_results(source_results)
-    
+        for seed in SEEDS:
+            g_src = load_graphs(s, None, seed)
+            model, results, _ = build_train_model_gcn(g_src, seed)
 
-    g_tgt = load_graphs("twibot22")
+            g_tgt = load_graphs("twibot22", scaler=g_src.scaler)
 
-    target_results = evaluate_gcn(model, g_tgt.data, f"{g_src.name} -> {g_tgt.name}")
-    print_results(target_results)
-    
+            results = evaluate_gcn(model, g_tgt.data, g_src.name)
+            rows.append(parse_row(results, seed, "cross-era", "gcn"))
+            
+    df = pd.DataFrame(rows)
+    df.to_csv("gcn_drift_results.csv", index=False)
+
+    summary = summarise(df)
+    export_summary(summary, "gcn_drift_appendix")
+    export_summary(summary[["Dataset", "AUC", "PR-AUC", "Bot Rec.", "Bot Prec."]], "gcn_drift_main")
+    print(summary)
+
 if __name__ == "__main__":
     main()
