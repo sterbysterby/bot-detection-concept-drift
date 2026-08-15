@@ -7,31 +7,29 @@ torch.manual_seed(RNG_SEED)
 np.random.seed(RNG_SEED)
 
 def main():
-    cresci = preprocess("users.csv")
-    X_src = pd.DataFrame(build_features(cresci, CRESCI_REFERENCE_DATE))
-    y_src = cresci["is_bot"]
+    ds_src = load_dataset("cresci-2017")
 
-    train_loader, X_src_test, y_src_test, y_train, scaler = build_tensors(X_src, y_src, 64)
+    train_loader, X_src_test, y_src_test, y_train, scaler = build_tensors(ds_src.X, ds_src.y, 64)
 
-    model = Net(X_src.shape[1])
-    model = baseline_training_loop(model, train_loader, y_train)
+    model = Net(ds_src.X.shape[1])
+    model = train_baseline(model, train_loader, y_train)
 
-    src_results = evaluate(model, X_src_test, y_src_test, name="Cresci -> Cresci")
+    src_results = evaluate_baseline(model, X_src_test, y_src_test, name=f"{ds_src.name} -> {ds_src.name}")
     print_results(src_results)
 
-    twibot = load_twibot()
-    X_target_all = pd.DataFrame(build_features(twibot, TWIBOT22_REFERENCE_DATE))
-    y_target_all = twibot["is_bot"]
+    ds_tgt = load_dataset("twibot22")
 
-    assert list(X_src.columns == list(X_target_all.columns))
+    X_tgt_all = ds_tgt.X
+    y_tgt_all = ds_tgt.data["is_bot"]
 
-    test_idx = np.where(twibot["split"] == "test")[0]
-    X_target = torch.tensor(scaler.transform(X_target_all.iloc[test_idx]),
-                            dtype=torch.float32)
-    y_target = torch.tensor(y_target_all.iloc[test_idx].to_numpy(),
-                            dtype=torch.float32).reshape(-1,1)
+    assert list(ds_src.X.columns) == list(X_tgt_all.columns)
 
-    target_results = evaluate(model, X_target, y_target, "Cresci -> TwiBot22")
+    test_idx = np.where(ds_tgt.data["split"] == "test")[0]
+
+    X_target = torch.tensor(scaler.transform(X_tgt_all.iloc[test_idx]), dtype=torch.float32)
+    y_target = torch.tensor(y_tgt_all.iloc[test_idx].to_numpy(), dtype=torch.float32).reshape(-1,1)
+
+    target_results = evaluate_baseline(model, X_target, y_target, f"{ds_src.name} -> {ds_tgt.name}")
     print_results(target_results)
     
 if __name__ == "__main__":
