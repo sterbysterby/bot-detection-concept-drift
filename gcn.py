@@ -29,25 +29,6 @@ def main():
     export_summary(summary[["Dataset", "AUC", "PR-AUC", "Bot Rec.", "Bot Prec."]], "gcn_main")
     print(summary)
 
-    return
-    # preprocessing
-    g = load_graphs("twibot22", seed)
-    
-    # model
-    model = GCN(g.data.x.shape[1])
-    n_pos = (g.data.y[g.data.train_mask] == 1).sum()
-    n_neg = (g.data.y[g.data.train_mask] == 0).sum()
-    crit = nn.BCEWithLogitsLoss(pos_weight=n_neg / n_pos)
-
-    optimiser = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
-
-    # training loop
-    train_gcn(model, optimiser, g.data, crit, g.n_epochs)
-    
-    # evaluation
-    results = evaluate_gcn(model, g.data, g.name)
-    print_results(results)
-
 if __name__ == "__main__":
     main()
 

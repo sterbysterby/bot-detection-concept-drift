@@ -5,18 +5,28 @@ import numpy as np
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
 import torch.nn as nn
-from sklearn.metrics import classification_report, roc_auc_score, f1_score
+from sklearn.metrics import roc_auc_score, f1_score, precision_score, recall_score, accuracy_score, average_precision_score
 import ijson
 from dataclasses import dataclass
 from torch_geometric.data import Data
 from os.path import exists
+from models import *
 RNG_SEED = 67
+
+# SEEDS = (222, 333)
+SEEDS = (222, 333, 444, 520, 777)
 
 TEST_SIZE = 0.3
 N_EPOCHS_BASE = 10
 N_EPOCHS_GCN = 200
-DROPOUT_RATE = 0.3
 LEARNING_RATE = 1e-3
+METRICS = ["auc", "pr_auc", "f1", "precision_bot", "recall_bot", "accuracy"]
+LABELS = ["Dataset", "type", "model"]
+DISPLAY_NAMES = {
+    "cresci-2015" : "Cresci-2015",
+    "cresci-2017" : "Cresci-2017",
+    "twibot22" : "TwiBot-22"
+}
 
 DATASETS = {
     "cresci-2017" : {
@@ -103,7 +113,7 @@ class graphset:
     data : Data
     scaler : StandardScaler
     n_epochs : int
-def load_graphs(name):
+def load_graphs(name, scaler=None, seed=RNG_SEED):
     cfg = DATASETS[name]
 
     if not cfg["has_graph"]:
@@ -138,11 +148,12 @@ def load_graphs(name):
             idx,
             test_size=0.3,
             stratify=ds.y,
-            random_state=RNG_SEED
+            random_state=seed
         )
 
-    scaler = StandardScaler()
-    scaler.fit(ds.X.iloc[train_idx])
+    if scaler is None:
+        scaler = StandardScaler()
+        scaler.fit(ds.X.iloc[train_idx])
 
     x = torch.tensor(scaler.transform(ds.X), dtype=torch.float32)
     y = torch.tensor(ds.y.to_numpy(), dtype=torch.float32).reshape(-1, 1)
@@ -219,7 +230,7 @@ def build_features(dataset, reference_date):
 
     return features
 
-def build_tensors(X, y, batch_size, split=None):
+def build_tensors(X, y, batch_size, split=None, seed=RNG_SEED):
     assert X.isna().sum().sum() == 0, X.isna().sum()
 
     if split is None:
@@ -227,7 +238,7 @@ def build_tensors(X, y, batch_size, split=None):
             X, y,
             test_size=TEST_SIZE,
             stratify=y,
-            random_state=RNG_SEED
+            random_state=seed
         )
     else:
         train_idx = np.where(split == "train")[0]
@@ -292,7 +303,7 @@ def extract_edges_twibot(path):
     edges = pd.concat(parts, ignore_index=True)
     print(f"Sum of edges : {len(edges)}")
     return edges
-    ...
+
 
 def twibot_read(path):
     users = []
@@ -379,12 +390,16 @@ def evaluate_baseline(model, X_tensor, y_tensor, name=""):
 
         y_true = y_tensor.numpy().ravel()
         y_pred = predictions.numpy().ravel()
-        report = classification_report(y_true, y_pred)
+        # report = classification_report(y_true, y_pred)
 
         return {"name" : name,
                 "auc" : roc_auc_score(y_true, probabilities.numpy().ravel()),
                 "f1": f1_score(y_true, y_pred),
-                "report" : report,
+                "precision_bot": precision_score(y_true, y_pred, zero_division=0),
+                "recall_bot": recall_score(y_true, y_pred, zero_division=0),
+                "accuracy" : accuracy_score(y_true, y_pred),
+                "pr_auc" : average_precision_score(y_true, probabilities.numpy().ravel())
+                # "report" : report,
         }
 
 def evaluate_gcn(model, data, name=None):
@@ -396,14 +411,70 @@ def evaluate_gcn(model, data, name=None):
 
         y_true = data.y[data.test_mask].numpy().ravel()
         y_pred = predictions.numpy().ravel()
-        report = classification_report(y_true, y_pred)
+        # report = classification_report(y_true, y_pred)
 
         return {"name" : name,
                 "auc" : roc_auc_score(y_true, probabilities.numpy().ravel()),
                 "f1": f1_score(y_true, y_pred),
-                "report" : report,
+                "precision_bot": precision_score(y_true, y_pred, zero_division=0),
+                "recall_bot": recall_score(y_true, y_pred, zero_division=0),
+                "accuracy" : accuracy_score(y_true, y_pred),
+                "pr_auc" : average_precision_score(y_true, probabilities.numpy().ravel())
         }
 
 def print_results(results):
     for i, item in results.items():
         print(f"{i}\n{item}\n")
+
+def build_train_model_baseline(ds : dataset, seed):
+    torch.manual_seed(seed); np.random.seed(seed)
+    train_loader, X_src_test, y_src_test, y_train, scaler = build_tensors(ds.X, ds.y, ds.batch_size, ds.split, seed)
+
+    model = Net(ds.X.shape[1])
+    model = train_baseline(model, train_loader, y_train, ds.n_epochs)
+
+    results = evaluate_baseline(model, X_src_test, y_src_test, name=ds.name)
+    
+    return model, results, scaler
+
+def build_train_model_gcn(g, seed):
+    torch.manual_seed(seed); np.random.seed(seed)
+    model = GCN(g.data.x.shape[1])
+    n_pos = (g.data.y[g.data.train_mask] == 1).sum()
+    n_neg = (g.data.y[g.data.train_mask] == 0).sum()
+    crit = nn.BCEWithLogitsLoss(pos_weight=n_neg / n_pos)
+
+    optimiser = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE)
+
+    # training loop
+    train_gcn(model, optimiser, g.data, crit, g.n_epochs)
+    
+    # evaluation
+    results = evaluate_gcn(model, g.data, g.name)
+    return model, results, optimiser
+    
+
+def parse_row(target_results, seed, type, model):
+    return {**target_results, "seed" : seed, "type" : type, "model" : model}
+    
+def summarise(df):
+    group = df.groupby(["name", "type", "model"])[METRICS].agg(["mean", "std"])
+    out = pd.DataFrame(index=group.index)
+    for m in METRICS:
+        out[m] = (group[(m, "mean")].map("{:.3f}".format)
+                    + " $\\pm$ "
+                    + group[(m, "std")].map("{:.3f}".format))
+    
+    out = out.rename(columns={"auc" : "AUC", "pr_auc" : "PR-AUC", "f1" : "F1", "recall_bot" : "Bot Rec.", "precision_bot" : "Bot Prec.", "accuracy" : "Acc."}).reset_index()
+    out["name"] = out["name"].map(DISPLAY_NAMES).fillna(out["name"])
+    out = out.rename(columns={"name" : "Dataset"})
+    return out
+
+def export_summary(summary, name):
+    summary.to_csv(f"{name}_summary.csv", index=False)
+    n_label = sum(l in LABELS for l in summary.columns)
+
+    fmt = "l" * n_label + "r" * (len(summary.columns) - n_label)
+    with open(f"{name}_summary.tex", "w") as f:
+        f.write(summary.to_latex(escape=False, index=False,
+                                 column_format=fmt))
