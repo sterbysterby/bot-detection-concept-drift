@@ -41,10 +41,10 @@ Nine metadata features are built from each account profile:
 |---|---|
 | `models.py` | MLP (`Net`) and `GCN` model definitions |
 | `utils.py` | Dataset loading, feature engineering, graph building, training and evaluation |
-| `baseline.py` | MLP, in-distribution, on all three datasets |
+| `mlp.py` | MLP, in-distribution, on all three datasets |
+| `mlp_drift.py` | MLP, cross-era: trained on Cresci, tested on TwiBot-22 |
 | `gcn.py` | GCN, in-distribution (Cresci-2015, TwiBot-22) |
-| `drift.py` | MLP, cross-era: trained on Cresci, tested on TwiBot-22 |
-| `drift_gcn.py` | GCN, cross-era: trained on Cresci-2015, tested on TwiBot-22 |
+| `gcn_drift.py` | GCN, cross-era: trained on Cresci-2015, tested on TwiBot-22 |
 
 Each script runs over 5 seeds and writes a per-seed results CSV, plus summary tables as `.csv` and LaTeX `.tex` files.
 
@@ -79,10 +79,10 @@ On the first run, TwiBot-22 users and edges are cached as `.parquet` files. Buil
 ## Usage
 
 ```bash
-python baseline.py     # MLP, in-distribution
+python mlp.py          # MLP, in-distribution
+python mlp_drift.py    # MLP, cross-era
 python gcn.py          # GCN, in-distribution
-python drift.py        # MLP, cross-era
-python drift_gcn.py    # GCN, cross-era
+python gcn_drift.py    # GCN, cross-era
 ```
 
 ## Author
